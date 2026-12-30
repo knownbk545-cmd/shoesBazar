@@ -1,3 +1,4 @@
+
 const express = require('express');
 const router = express.Router();
 
@@ -8,7 +9,8 @@ const {
     getUsers,
     getUser,
     updateUser,
-    deleteUser
+    deleteUser,
+    getMe
 } = require('../controllers/userControllers');
 
 const protect = require('../middleware/authMiddleware');
@@ -18,6 +20,9 @@ const adminOnly = require('../middleware/adminMiddleware');
 router.post('/register', registerUser);
 router.post('/login', loginUser);
 router.post('/logout', logoutUser);
+
+// Logged-in user
+router.get('/me', protect, getMe);
 
 // Admin routes
 router.get('/', protect, adminOnly, getUsers);

@@ -1,4 +1,3 @@
-
 const express = require('express');
 const cookieParser = require('cookie-parser');
 const cors = require('cors');
@@ -8,7 +7,8 @@ const app = express();
 
 const allowedOrigins = [
     'http://localhost:3000',
-    'http://192.168.1.71:3000'
+    'http://192.168.1.71:3000',
+    'https://shoesbazar-nepal.vercel.app'
 ];
 
 app.use(cors({
@@ -16,6 +16,7 @@ app.use(cors({
         if (!origin || allowedOrigins.includes(origin)) {
             return callback(null, true);
         }
+
         return callback(new Error('Not allowed by CORS'));
     },
     credentials: true
@@ -32,6 +33,7 @@ app.use(async (req, res, next) => {
         next();
     } catch (error) {
         console.error('Database connection error:', error.message);
+
         res.status(500).json({
             message: 'Database connection failed'
         });

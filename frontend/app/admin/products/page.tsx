@@ -1,436 +1,787 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import {
+  Package,
+  Plus,
+  Search,
+  Pencil,
+  Trash2,
+  X,
+  ImagePlus,
+  RefreshCw,
+  ShoppingBag,
+  Layers,
+  IndianRupee,
+} from "lucide-react";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
+const API_URL =
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
 interface Product {
-    _id: string;
-    name: string;
-    brand: string;
-    price: number;
-    category: string;
-    size: number[];
-    description: string;
-    images: string[];
+  _id: string;
+  name: string;
+  brand: string;
+  price: number;
+  category: string;
+  size: number[];
+  description: string;
+  images: string[];
 }
 
+const initialForm = {
+  name: "",
+  brand: "",
+  price: "",
+  category: "",
+  size: "",
+  description: "",
+};
+
 export default function AdminProductsPage() {
-    const [products, setProducts] = useState<Product[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [saving, setSaving] = useState(false);
-    const [editingId, setEditingId] = useState<string | null>(null);
-    const [search, setSearch] = useState("");
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-    const [form, setForm] = useState({
-        name: "",
-        brand: "",
-        price: "",
-        category: "",
-        size: "",
-        description: "",
-    });
+  const [products, setProducts] = useState<Product[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
-    const [images, setImages] = useState<FileList | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [images, setImages] = useState<FileList | null>(null);
+  const [imagePreviews, setImagePreviews] = useState<string[]>([]);
 
-    // GET PRODUCTS
-    async function fetchProducts() {
-        try {
-            const response = await fetch(`${API_URL}/api/products`, {
-                credentials: "include",
-            });
+  const [message, setMessage] = useState("");
+  const [messageType, setMessageType] = useState<"success" | "error">("success");
 
-            if (!response.ok) throw new Error("Unable to load products");
+  const [form, setForm] = useState(initialForm);
 
-            const data = await response.json();
+  // FETCH PRODUCTS
+  async function fetchProducts() {
+    try {
+      setLoading(true);
 
-            setProducts(data.products || []);
-        } catch (error) {
-            alert(error instanceof Error ? error.message : "Something went wrong");
-        } finally {
-            setLoading(false);
-        }
+      const response = await fetch(`${API_URL}/api/products`, {
+        credentials: "include",
+        cache: "no-store",
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Unable to load products.");
+      }
+
+      setProducts(data.products || []);
+    } catch (error) {
+      showMessage(
+        error instanceof Error ? error.message : "Something went wrong.",
+        "error"
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    fetchProducts();
+  }, []);
+
+  // MESSAGE
+  function showMessage(
+    text: string,
+    type: "success" | "error" = "success"
+  ) {
+    setMessage(text);
+    setMessageType(type);
+  }
+
+  // INPUT CHANGE
+  function handleChange(
+    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
+  ) {
+    setForm((previous) => ({
+      ...previous,
+      [e.target.name]: e.target.value,
+    }));
+  }
+
+  // RESET FORM
+  function resetForm() {
+    setForm(initialForm);
+    setImages(null);
+    setImagePreviews([]);
+    setEditingId(null);
+
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+  }
+
+  // IMAGE CHANGE
+  function handleImageChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = e.target.files;
+
+    if (!files) return;
+
+    if (files.length > 5) {
+      showMessage("You can upload a maximum of 5 images.", "error");
+      e.target.value = "";
+      return;
     }
 
-    useEffect(() => {
-        fetchProducts();
-    }, []);
-
-    // INPUT CHANGE
-    function handleChange(
-        e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
-    ) {
-        setForm({ ...form, [e.target.name]: e.target.value });
-    }
-
-    // RESET FORM
-    function resetForm() {
-        setForm({
-            name: "",
-            brand: "",
-            price: "",
-            category: "",
-            size: "",
-            description: "",
-        });
-
-        setImages(null);
-        setEditingId(null);
-
-        const fileInput = document.getElementById(
-            "productImages"
-        ) as HTMLInputElement | null;
-
-        if (fileInput) fileInput.value = "";
-    }
-
-    // ADD / UPDATE PRODUCT
-    async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
-        e.preventDefault();
-
-        if (!API_URL) {
-            alert("API URL is not configured.");
-            return;
-        }
-
-        const sizes = form.size
-            .split(",")
-            .map((value) => Number(value.trim()))
-            .filter((value) => Number.isFinite(value) && value > 0);
-
-        if (sizes.length === 0) {
-            alert("Enter valid shoe sizes, for example: 40, 41, 42");
-            return;
-        }
-
-        if (!editingId && (!images || images.length === 0)) {
-            alert("Please select at least one product image.");
-            return;
-        }
-
-        const formData = new FormData();
-
-        formData.append("name", form.name);
-        formData.append("brand", form.brand);
-        formData.append("price", form.price);
-        formData.append("category", form.category);
-        formData.append("size", JSON.stringify(sizes));
-        formData.append("description", form.description);
-
-        if (images) {
-            Array.from(images).forEach((image) => {
-                formData.append("images", image);
-            });
-        }
-
-        try {
-            setSaving(true);
-
-            const url = editingId
-                ? `${API_URL}/api/products/${editingId}`
-                : `${API_URL}/api/products/add`;
-
-            const response = await fetch(url, {
-                method: editingId ? "PUT" : "POST",
-                credentials: "include",
-                body: formData,
-            });
-
-            const data = await response.json();
-
-            if (!response.ok) {
-                throw new Error(data.message || "Product operation failed");
-            }
-
-            alert(editingId ? "Product updated successfully!" : "Product added successfully!");
-
-            resetForm();
-            await fetchProducts();
-        } catch (error) {
-            alert(error instanceof Error ? error.message : "Something went wrong");
-        } finally {
-            setSaving(false);
-        }
-    }
-
-    // EDIT PRODUCT
-    function handleEdit(product: Product) {
-        setEditingId(product._id);
-
-        setForm({
-            name: product.name,
-            brand: product.brand,
-            price: String(product.price),
-            category: product.category,
-            size: product.size.join(", "),
-            description: product.description,
-        });
-
-        setImages(null);
-
-        window.scrollTo({ top: 0, behavior: "smooth" });
-    }
-
-    // DELETE PRODUCT
-    async function handleDelete(id: string) {
-        const confirmDelete = window.confirm(
-            "Are you sure you want to delete this product?"
-        );
-
-        if (!confirmDelete) return;
-
-        try {
-            const response = await fetch(`${API_URL}/api/products/${id}`, {
-                method: "DELETE",
-                credentials: "include",
-            });
-
-            const data = await response.json();
-
-            if (!response.ok) {
-                throw new Error(data.message || "Delete failed");
-            }
-
-            alert("Product deleted successfully!");
-
-            setProducts((previous) =>
-                previous.filter((product) => product._id !== id)
-            );
-        } catch (error) {
-            alert(error instanceof Error ? error.message : "Something went wrong");
-        }
-    }
-
-    const filteredProducts = products.filter((product) =>
-        `${product.name} ${product.brand} ${product.category}`
-            .toLowerCase()
-            .includes(search.toLowerCase())
+    const invalidFile = Array.from(files).find(
+      (file) => !file.type.startsWith("image/")
     );
 
-    return (
-        <main className="min-h-screen bg-gray-100 p-4 sm:p-8">
-            <div className="max-w-7xl mx-auto">
+    if (invalidFile) {
+      showMessage("Please select valid image files.", "error");
+      e.target.value = "";
+      return;
+    }
 
-                <h1 className="text-3xl font-bold text-gray-900">
-                    Product Management
-                </h1>
+    setImages(files);
 
-                <p className="text-gray-500 mt-2 mb-8">
-                    Add, update and manage ShoesBazar products.
+    const previews = Array.from(files).map((file) =>
+      URL.createObjectURL(file)
+    );
+
+    setImagePreviews((previous) => {
+      previous.forEach((url) => URL.revokeObjectURL(url));
+      return previews;
+    });
+
+    setMessage("");
+  }
+
+  // CLEAN PREVIEW URLS
+  useEffect(() => {
+    return () => {
+      imagePreviews.forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, [imagePreviews]);
+
+  // ADD / UPDATE PRODUCT
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setMessage("");
+
+    const sizes = form.size
+      .split(",")
+      .map((value) => Number(value.trim()));
+
+    if (
+      sizes.length === 0 ||
+      sizes.some((size) => !Number.isFinite(size) || size <= 0)
+    ) {
+      showMessage("Enter valid shoe sizes: 40, 41, 42, 43.", "error");
+      return;
+    }
+
+    if (Number(form.price) <= 0 || !Number.isFinite(Number(form.price))) {
+      showMessage("Enter a valid product price.", "error");
+      return;
+    }
+
+    if (!editingId && (!images || images.length === 0)) {
+      showMessage("Please select at least one product image.", "error");
+      return;
+    }
+
+    const formData = new FormData();
+
+    formData.append("name", form.name.trim());
+    formData.append("brand", form.brand.trim());
+    formData.append("price", form.price);
+    formData.append("category", form.category.trim());
+    formData.append("size", JSON.stringify(sizes));
+    formData.append("description", form.description.trim());
+
+    if (images) {
+      Array.from(images).forEach((image) => {
+        formData.append("images", image);
+      });
+    }
+
+    try {
+      setSaving(true);
+
+      const url = editingId
+        ? `${API_URL}/api/products/${editingId}`
+        : `${API_URL}/api/products/add`;
+
+      const response = await fetch(url, {
+        method: editingId ? "PUT" : "POST",
+        credentials: "include",
+        body: formData,
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Product operation failed.");
+      }
+
+      showMessage(
+        editingId
+          ? "Product updated successfully!"
+          : "Product added successfully!",
+        "success"
+      );
+
+      resetForm();
+      await fetchProducts();
+    } catch (error) {
+      showMessage(
+        error instanceof Error ? error.message : "Something went wrong.",
+        "error"
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  // EDIT PRODUCT
+  function handleEdit(product: Product) {
+    setEditingId(product._id);
+
+    setForm({
+      name: product.name,
+      brand: product.brand || "",
+      price: String(product.price),
+      category: product.category || "",
+      size: product.size?.join(", ") || "",
+      description: product.description || "",
+    });
+
+    setImages(null);
+    setImagePreviews([]);
+
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  // DELETE PRODUCT
+  async function handleDelete(id: string) {
+    const confirmed = window.confirm(
+      "Are you sure you want to delete this product?"
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setDeletingId(id);
+
+      const response = await fetch(`${API_URL}/api/products/${id}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Delete failed.");
+      }
+
+      setProducts((previous) =>
+        previous.filter((product) => product._id !== id)
+      );
+
+      if (editingId === id) {
+        resetForm();
+      }
+
+      showMessage("Product deleted successfully!", "success");
+    } catch (error) {
+      showMessage(
+        error instanceof Error ? error.message : "Something went wrong.",
+        "error"
+      );
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
+  // SEARCH
+  const filteredProducts = products.filter((product) =>
+    `${product.name} ${product.brand} ${product.category}`
+      .toLowerCase()
+      .includes(search.toLowerCase())
+  );
+
+  const totalValue = products.reduce(
+    (total, product) => total + product.price,
+    0
+  );
+
+  return (
+    <main className="min-h-screen bg-[#f6f6f4]">
+
+      {/* TOP HEADER */}
+      <header className="bg-[#171717] text-white">
+        <div className="max-w-[1400px] mx-auto px-5 sm:px-8 py-5 flex items-center justify-between gap-4">
+
+          <div>
+            <p className="text-xl font-bold tracking-tight">
+              SHOES<span className="text-orange-500">BAZAR.</span>
+            </p>
+            <p className="text-[10px] text-gray-400 tracking-[2px] mt-1">
+              ADMINISTRATION PANEL
+            </p>
+          </div>
+
+          <a
+            href="/"
+            className="text-xs font-medium border border-white/20 px-4 py-2.5 rounded-lg hover:bg-white hover:text-black transition"
+          >
+            View Website
+          </a>
+
+        </div>
+      </header>
+
+      <div className="max-w-[1400px] mx-auto px-5 sm:px-8 py-9">
+
+        {/* PAGE TITLE */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+
+          <div>
+            <p className="text-orange-600 text-xs font-bold tracking-[2px]">
+              STORE MANAGEMENT
+            </p>
+
+            <h1 className="text-2xl sm:text-3xl font-bold text-[#202020] mt-2">
+              Product Management
+            </h1>
+
+            <p className="text-gray-500 text-sm mt-2">
+              Manage your store products, inventory and collections.
+            </p>
+          </div>
+
+          <button
+            onClick={() => {
+              resetForm();
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            className="flex items-center justify-center gap-2 bg-orange-600 hover:bg-orange-700 text-white px-5 py-3 rounded-lg text-sm font-semibold transition"
+          >
+            <Plus size={18} />
+            Add New Product
+          </button>
+
+        </div>
+
+        {/* DASHBOARD CARDS */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
+
+          <div className="bg-white border border-gray-100 rounded-xl p-5 shadow-sm">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-gray-500">Total Products</p>
+                <h2 className="text-2xl font-bold mt-2">{products.length}</h2>
+              </div>
+              <div className="w-11 h-11 rounded-lg bg-orange-50 text-orange-600 flex items-center justify-center">
+                <Package size={22} />
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-white border border-gray-100 rounded-xl p-5 shadow-sm">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-gray-500">Categories</p>
+                <h2 className="text-2xl font-bold mt-2">
+                  {new Set(products.map((p) => p.category)).size}
+                </h2>
+              </div>
+              <div className="w-11 h-11 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+                <Layers size={22} />
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-white border border-gray-100 rounded-xl p-5 shadow-sm">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-gray-500">Total Product Value</p>
+                <h2 className="text-xl font-bold mt-2">
+                  Rs. {totalValue.toLocaleString("en-IN")}
+                </h2>
+              </div>
+              <div className="w-11 h-11 rounded-lg bg-green-50 text-green-600 flex items-center justify-center">
+                <IndianRupee size={22} />
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        {/* MESSAGE */}
+        {message && (
+          <div
+            role="status"
+            className={`mb-6 px-4 py-3 rounded-lg text-sm border ${
+              messageType === "success"
+                ? "bg-green-50 text-green-700 border-green-200"
+                : "bg-red-50 text-red-700 border-red-200"
+            }`}
+          >
+            {message}
+          </div>
+        )}
+
+        {/* PRODUCT FORM */}
+        <section className="bg-white border border-gray-100 rounded-xl shadow-sm mb-8">
+
+          <div className="px-5 sm:px-7 py-5 border-b border-gray-100 flex items-center justify-between">
+
+            <div>
+              <h2 className="text-lg font-bold text-[#202020]">
+                {editingId ? "Update Product" : "Add New Product"}
+              </h2>
+
+              <p className="text-xs text-gray-500 mt-1">
+                Enter product information below.
+              </p>
+            </div>
+
+            {editingId && (
+              <span className="text-xs font-semibold text-orange-600 bg-orange-50 px-3 py-2 rounded-lg">
+                EDIT MODE
+              </span>
+            )}
+
+          </div>
+
+          <form onSubmit={handleSubmit} className="p-5 sm:p-7 space-y-5">
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+
+              <div>
+                <label className="block text-sm font-semibold mb-2">
+                  Product Name
+                </label>
+                <input
+                  name="name"
+                  value={form.name}
+                  onChange={handleChange}
+                  placeholder="Example: Nike Air Max"
+                  className="admin-input"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-semibold mb-2">
+                  Brand
+                </label>
+                <input
+                  name="brand"
+                  value={form.brand}
+                  onChange={handleChange}
+                  placeholder="Example: Nike"
+                  className="admin-input"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-semibold mb-2">
+                  Price (Rs.)
+                </label>
+                <input
+                  name="price"
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  value={form.price}
+                  onChange={handleChange}
+                  placeholder="Enter price"
+                  className="admin-input"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-semibold mb-2">
+                  Category
+                </label>
+                <input
+                  name="category"
+                  value={form.category}
+                  onChange={handleChange}
+                  placeholder="Running, Sports, Casual..."
+                  className="admin-input"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-semibold mb-2">
+                  Available Sizes
+                </label>
+                <input
+                  name="size"
+                  value={form.size}
+                  onChange={handleChange}
+                  placeholder="40, 41, 42, 43"
+                  className="admin-input"
+                  required
+                />
+                <p className="text-xs text-gray-400 mt-1">
+                  Separate sizes using commas.
                 </p>
+              </div>
 
-                {/* PRODUCT FORM */}
-                <section className="bg-white rounded-xl shadow p-5 sm:p-7 mb-8">
+              {/* IMAGE UPLOAD */}
+              <div>
+                <label className="block text-sm font-semibold mb-2">
+                  Product Images
+                </label>
 
-                    <h2 className="text-xl font-bold mb-5">
-                        {editingId ? "Update Product" : "Add New Product"}
-                    </h2>
+                <label className="flex items-center gap-3 border border-dashed border-gray-300 rounded-lg p-3 cursor-pointer hover:border-orange-500 transition">
+                  <div className="w-10 h-10 bg-orange-50 text-orange-600 rounded-lg flex items-center justify-center">
+                    <ImagePlus size={20} />
+                  </div>
 
-                    <form onSubmit={handleSubmit} className="space-y-4">
+                  <div>
+                    <p className="text-sm font-semibold">
+                      Choose Product Images
+                    </p>
+                    <p className="text-xs text-gray-400">
+                      Maximum 5 images
+                    </p>
+                  </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={handleImageChange}
+                    className="hidden"
+                    required={!editingId}
+                  />
+                </label>
 
-                            <input
-                                name="name"
-                                placeholder="Product Name"
-                                value={form.name}
-                                onChange={handleChange}
-                                className="border rounded-lg p-3 w-full"
-                                required
-                            />
+                {imagePreviews.length > 0 && (
+                  <div className="flex flex-wrap gap-2 mt-3">
+                    {imagePreviews.map((src, index) => (
+                      <img
+                        key={src}
+                        src={src}
+                        alt={`Preview ${index + 1}`}
+                        className="w-16 h-16 object-cover rounded-lg border"
+                      />
+                    ))}
+                  </div>
+                )}
 
-                            <input
-                                name="brand"
-                                placeholder="Brand"
-                                value={form.brand}
-                                onChange={handleChange}
-                                className="border rounded-lg p-3 w-full"
-                                required
-                            />
+                {editingId && (
+                  <p className="text-xs text-gray-400 mt-2">
+                    Leave empty to keep existing images.
+                  </p>
+                )}
+              </div>
 
-                            <input
-                                name="price"
-                                type="number"
-                                min="0"
-                                placeholder="Price"
-                                value={form.price}
-                                onChange={handleChange}
-                                className="border rounded-lg p-3 w-full"
-                                required
-                            />
+            </div>
 
-                            <input
-                                name="category"
-                                placeholder="Category (Running, Sports, Casual)"
-                                value={form.category}
-                                onChange={handleChange}
-                                className="border rounded-lg p-3 w-full"
-                                required
-                            />
+            <div>
+              <label className="block text-sm font-semibold mb-2">
+                Product Description
+              </label>
 
-                            <input
-                                name="size"
-                                placeholder="Sizes: 40, 41, 42, 43"
-                                value={form.size}
-                                onChange={handleChange}
-                                className="border rounded-lg p-3 w-full"
-                                required
-                            />
+              <textarea
+                name="description"
+                value={form.description}
+                onChange={handleChange}
+                placeholder="Write product details..."
+                className="admin-input min-h-28 resize-y"
+                required
+              />
+            </div>
 
-                            <div>
-                                <label className="block text-sm font-medium mb-2">
-                                    Product Images
-                                </label>
+            <div className="flex flex-wrap gap-3 pt-2">
 
-                                <input
-                                    id="productImages"
-                                    type="file"
-                                    accept="image/*"
-                                    multiple
-                                    onChange={(e) => setImages(e.target.files)}
-                                    className="border rounded-lg p-2 w-full"
-                                    required={!editingId}
-                                />
+              <button
+                type="submit"
+                disabled={saving}
+                className="flex items-center justify-center gap-2 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white px-6 py-3 rounded-lg text-sm font-semibold transition"
+              >
+                {saving ? (
+                  <RefreshCw size={17} className="animate-spin" />
+                ) : editingId ? (
+                  <Pencil size={17} />
+                ) : (
+                  <Plus size={18} />
+                )}
 
-                                <p className="text-xs text-gray-500 mt-1">
-                                    Select images. Leave empty when keeping existing images.
-                                </p>
-                            </div>
+                {saving
+                  ? "Please wait..."
+                  : editingId
+                    ? "Update Product"
+                    : "Save Product"}
+              </button>
 
-                        </div>
+              {editingId && (
+                <button
+                  type="button"
+                  onClick={resetForm}
+                  className="flex items-center gap-2 bg-gray-100 hover:bg-gray-200 text-gray-700 px-5 py-3 rounded-lg text-sm font-semibold transition"
+                >
+                  <X size={17} />
+                  Cancel
+                </button>
+              )}
 
-                        <textarea
-                            name="description"
-                            placeholder="Product Description"
-                            value={form.description}
-                            onChange={handleChange}
-                            className="border rounded-lg p-3 w-full min-h-28"
-                            required
+            </div>
+
+          </form>
+        </section>
+
+        {/* PRODUCT LIST */}
+        <section className="bg-white border border-gray-100 rounded-xl shadow-sm">
+
+          <div className="p-5 sm:p-7 border-b border-gray-100">
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+
+              <div>
+                <h2 className="text-lg font-bold">
+                  All Products
+                </h2>
+                <p className="text-xs text-gray-500 mt-1">
+                  {filteredProducts.length} products found
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2 border border-gray-200 rounded-lg px-3 w-full sm:w-72">
+                <Search size={18} className="text-gray-400" />
+
+                <input
+                  type="search"
+                  placeholder="Search products..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="w-full py-3 text-sm outline-none"
+                />
+              </div>
+
+            </div>
+          </div>
+
+          <div className="p-5 sm:p-7">
+
+            {loading ? (
+              <div className="py-16 text-center">
+                <RefreshCw size={25} className="animate-spin mx-auto text-orange-600" />
+                <p className="text-sm text-gray-500 mt-3">
+                  Loading products...
+                </p>
+              </div>
+            ) : filteredProducts.length === 0 ? (
+              <div className="py-16 text-center">
+                <ShoppingBag size={35} className="mx-auto text-gray-300" />
+                <h3 className="font-semibold mt-4">
+                  No products found
+                </h3>
+                <p className="text-sm text-gray-500 mt-2">
+                  Try another search or add a new product.
+                </p>
+              </div>
+            ) : (
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+
+                {filteredProducts.map((product) => (
+
+                  <article
+                    key={product._id}
+                    className="group border border-gray-100 rounded-xl overflow-hidden hover:shadow-lg transition duration-300"
+                  >
+
+                    <div className="relative bg-[#f5f5f5] h-52 overflow-hidden">
+
+                      {product.images?.[0] ? (
+                        <img
+                          src={product.images[0]}
+                          alt={product.name}
+                          className="w-full h-full object-cover group-hover:scale-105 transition duration-500"
                         />
-
-                        <div className="flex flex-wrap gap-3">
-
-                            <button
-                                type="submit"
-                                disabled={saving}
-                                className="bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white px-6 py-3 rounded-lg font-semibold"
-                            >
-                                {saving
-                                    ? "Please wait..."
-                                    : editingId
-                                        ? "Update Product"
-                                        : "Add Product"}
-                            </button>
-
-                            {editingId && (
-                                <button
-                                    type="button"
-                                    onClick={resetForm}
-                                    className="bg-gray-200 hover:bg-gray-300 px-6 py-3 rounded-lg font-semibold"
-                                >
-                                    Cancel Edit
-                                </button>
-                            )}
-
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-gray-400">
+                          <ImagePlus size={30} />
                         </div>
+                      )}
 
-                    </form>
-                </section>
-
-                {/* PRODUCT LIST */}
-                <section className="bg-white rounded-xl shadow p-5 sm:p-7">
-
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-
-                        <h2 className="text-xl font-bold">
-                            All Products ({products.length})
-                        </h2>
-
-                        <input
-                            type="search"
-                            placeholder="Search products..."
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            className="border rounded-lg p-3 w-full sm:w-72"
-                        />
+                      <span className="absolute top-3 left-3 bg-white/95 text-gray-700 text-[10px] font-bold px-3 py-1.5 rounded-full">
+                        {product.category}
+                      </span>
 
                     </div>
 
-                    {loading ? (
-                        <p className="text-gray-500">Loading products...</p>
-                    ) : filteredProducts.length === 0 ? (
-                        <p className="text-gray-500">No products found.</p>
-                    ) : (
+                    <div className="p-4">
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                      <p className="text-xs text-gray-400 font-medium">
+                        {product.brand}
+                      </p>
 
-                            {filteredProducts.map((product) => (
+                      <h3 className="font-bold text-sm mt-1 truncate">
+                        {product.name}
+                      </h3>
 
-                                <div
-                                    key={product._id}
-                                    className="border rounded-xl overflow-hidden"
-                                >
+                      <p className="text-orange-600 font-bold text-base mt-3">
+                        Rs. {product.price.toLocaleString("en-IN")}
+                      </p>
 
-                                    {product.images?.[0] ? (
-                                        <img
-                                            src={product.images[0]}
-                                            alt={product.name}
-                                            className="w-full h-48 object-cover"
-                                        />
-                                    ) : (
-                                        <div className="h-48 bg-gray-100 flex items-center justify-center">
-                                            No Image
-                                        </div>
-                                    )}
+                      <p className="text-xs text-gray-500 mt-2">
+                        Available Sizes: {product.size?.join(", ")}
+                      </p>
 
-                                    <div className="p-4">
+                      <div className="grid grid-cols-2 gap-2 mt-5">
 
-                                        <h3 className="font-bold text-lg">
-                                            {product.name}
-                                        </h3>
+                        <button
+                          onClick={() => handleEdit(product)}
+                          className="flex items-center justify-center gap-2 bg-gray-100 hover:bg-gray-200 text-gray-800 py-2.5 rounded-lg text-xs font-semibold transition"
+                        >
+                          <Pencil size={14} />
+                          Edit
+                        </button>
 
-                                        <p className="text-gray-500 text-sm">
-                                            {product.brand} · {product.category}
-                                        </p>
+                        <button
+                          onClick={() => handleDelete(product._id)}
+                          disabled={deletingId === product._id}
+                          className="flex items-center justify-center gap-2 bg-red-50 hover:bg-red-100 text-red-600 py-2.5 rounded-lg text-xs font-semibold transition disabled:opacity-50"
+                        >
+                          {deletingId === product._id ? (
+                            <RefreshCw size={14} className="animate-spin" />
+                          ) : (
+                            <Trash2 size={14} />
+                          )}
+                          Delete
+                        </button>
 
-                                        <p className="text-orange-600 font-bold mt-2">
-                                            Rs. {product.price}
-                                        </p>
+                      </div>
 
-                                        <p className="text-sm text-gray-500 mt-1">
-                                            Sizes: {product.size?.join(", ")}
-                                        </p>
+                    </div>
 
-                                        <div className="flex gap-3 mt-4">
+                  </article>
 
-                                            <button
-                                                onClick={() => handleEdit(product)}
-                                                className="flex-1 bg-blue-600 hover:bg-blue-700 text-white py-2 rounded-lg"
-                                            >
-                                                Edit
-                                            </button>
+                ))}
 
-                                            <button
-                                                onClick={() => handleDelete(product._id)}
-                                                className="flex-1 bg-red-600 hover:bg-red-700 text-white py-2 rounded-lg"
-                                            >
-                                                Delete
-                                            </button>
+              </div>
 
-                                        </div>
+            )}
 
-                                    </div>
-                                </div>
+          </div>
+        </section>
 
-                            ))}
-
-                        </div>
-                    )}
-
-                </section>
-
-            </div>
-        </main>
-    );
+      </div>
+    </main>
+  );
 }

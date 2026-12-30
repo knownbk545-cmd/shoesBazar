@@ -11,11 +11,10 @@ const protect = (req, res, next) => {
         }
 
         req.user = verifyToken(token);
-
         next();
 
     } catch (error) {
-        res.status(401).json({
+        return res.status(401).json({
             message: 'Invalid or expired token'
         });
     }

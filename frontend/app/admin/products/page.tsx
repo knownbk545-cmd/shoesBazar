@@ -19,6 +19,13 @@ import {
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
+interface User {
+  id: string;
+  name: string;
+  email: string;
+  role: "admin" | "customer";
+}
+
 interface Product {
   _id: string;
   name: string;
@@ -44,18 +51,61 @@ export default function AdminProductsPage() {
 
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
+  const [checkingAuth, setCheckingAuth] = useState(true);
+  const [isAdmin, setIsAdmin] = useState(false);
+
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+
   const [images, setImages] = useState<FileList | null>(null);
   const [imagePreviews, setImagePreviews] = useState<string[]>([]);
 
   const [message, setMessage] = useState("");
-  const [messageType, setMessageType] = useState<"success" | "error">("success");
+  const [messageType, setMessageType] =
+    useState<"success" | "error">("success");
 
   const [form, setForm] = useState(initialForm);
+
+  // MESSAGE
+  function showMessage(
+    text: string,
+    type: "success" | "error" = "success"
+  ) {
+    setMessage(text);
+    setMessageType(type);
+  }
+
+  // ADMIN AUTHENTICATION
+  async function checkAdmin() {
+    try {
+      const response = await fetch(`${API_URL}/api/users/me`, {
+        credentials: "include",
+        cache: "no-store",
+      });
+
+      if (!response.ok) {
+        window.location.replace("/login");
+        return;
+      }
+
+      const data = await response.json();
+      const user = data.user as User;
+
+      if (user.role !== "admin") {
+        window.location.replace("/");
+        return;
+      }
+
+      setIsAdmin(true);
+    } catch {
+      window.location.replace("/login");
+    } finally {
+      setCheckingAuth(false);
+    }
+  }
 
   // FETCH PRODUCTS
   async function fetchProducts() {
@@ -76,7 +126,9 @@ export default function AdminProductsPage() {
       setProducts(data.products || []);
     } catch (error) {
       showMessage(
-        error instanceof Error ? error.message : "Something went wrong.",
+        error instanceof Error
+          ? error.message
+          : "Something went wrong.",
         "error"
       );
     } finally {
@@ -84,18 +136,17 @@ export default function AdminProductsPage() {
     }
   }
 
+  // CHECK ADMIN WHEN PAGE LOADS
   useEffect(() => {
-    fetchProducts();
+    checkAdmin();
   }, []);
 
-  // MESSAGE
-  function showMessage(
-    text: string,
-    type: "success" | "error" = "success"
-  ) {
-    setMessage(text);
-    setMessageType(type);
-  }
+  // FETCH PRODUCTS AFTER ADMIN VERIFICATION
+  useEffect(() => {
+    if (isAdmin) {
+      fetchProducts();
+    }
+  }, [isAdmin]);
 
   // INPUT CHANGE
   function handleChange(
@@ -120,7 +171,9 @@ export default function AdminProductsPage() {
   }
 
   // IMAGE CHANGE
-  function handleImageChange(e: React.ChangeEvent<HTMLInputElement>) {
+  function handleImageChange(
+    e: React.ChangeEvent<HTMLInputElement>
+  ) {
     const files = e.target.files;
 
     if (!files) return;
@@ -155,7 +208,7 @@ export default function AdminProductsPage() {
     setMessage("");
   }
 
-  // CLEAN PREVIEW URLS
+  // CLEAN IMAGE PREVIEW URLS
   useEffect(() => {
     return () => {
       imagePreviews.forEach((url) => URL.revokeObjectURL(url));
@@ -163,7 +216,9 @@ export default function AdminProductsPage() {
   }, [imagePreviews]);
 
   // ADD / UPDATE PRODUCT
-  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(
+    e: React.FormEvent<HTMLFormElement>
+  ) {
     e.preventDefault();
     setMessage("");
 
@@ -172,20 +227,31 @@ export default function AdminProductsPage() {
       .map((value) => Number(value.trim()));
 
     if (
-      sizes.length === 0 ||
-      sizes.some((size) => !Number.isFinite(size) || size <= 0)
+      !form.size.trim() ||
+      sizes.some(
+        (size) => !Number.isFinite(size) || size <= 0
+      )
     ) {
-      showMessage("Enter valid shoe sizes: 40, 41, 42, 43.", "error");
+      showMessage(
+        "Enter valid shoe sizes: 40, 41, 42, 43.",
+        "error"
+      );
       return;
     }
 
-    if (Number(form.price) <= 0 || !Number.isFinite(Number(form.price))) {
+    if (
+      !Number.isFinite(Number(form.price)) ||
+      Number(form.price) <= 0
+    ) {
       showMessage("Enter a valid product price.", "error");
       return;
     }
 
     if (!editingId && (!images || images.length === 0)) {
-      showMessage("Please select at least one product image.", "error");
+      showMessage(
+        "Please select at least one product image.",
+        "error"
+      );
       return;
     }
 
@@ -220,7 +286,9 @@ export default function AdminProductsPage() {
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.message || "Product operation failed.");
+        throw new Error(
+          data.message || "Product operation failed."
+        );
       }
 
       showMessage(
@@ -234,7 +302,9 @@ export default function AdminProductsPage() {
       await fetchProducts();
     } catch (error) {
       showMessage(
-        error instanceof Error ? error.message : "Something went wrong.",
+        error instanceof Error
+          ? error.message
+          : "Something went wrong.",
         "error"
       );
     } finally {
@@ -262,7 +332,10 @@ export default function AdminProductsPage() {
       fileInputRef.current.value = "";
     }
 
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth",
+    });
   }
 
   // DELETE PRODUCT
@@ -276,10 +349,13 @@ export default function AdminProductsPage() {
     try {
       setDeletingId(id);
 
-      const response = await fetch(`${API_URL}/api/products/${id}`, {
-        method: "DELETE",
-        credentials: "include",
-      });
+      const response = await fetch(
+        `${API_URL}/api/products/${id}`,
+        {
+          method: "DELETE",
+          credentials: "include",
+        }
+      );
 
       const data = await response.json();
 
@@ -298,7 +374,9 @@ export default function AdminProductsPage() {
       showMessage("Product deleted successfully!", "success");
     } catch (error) {
       showMessage(
-        error instanceof Error ? error.message : "Something went wrong.",
+        error instanceof Error
+          ? error.message
+          : "Something went wrong.",
         "error"
       );
     } finally {
@@ -306,25 +384,46 @@ export default function AdminProductsPage() {
     }
   }
 
-  // SEARCH
+  // SEARCH PRODUCTS
   const filteredProducts = products.filter((product) =>
     `${product.name} ${product.brand} ${product.category}`
       .toLowerCase()
       .includes(search.toLowerCase())
   );
 
+  // DASHBOARD TOTAL
   const totalValue = products.reduce(
     (total, product) => total + product.price,
     0
   );
 
+  // AUTH LOADING
+  if (checkingAuth) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#f6f6f4]">
+        <div className="text-center">
+          <RefreshCw
+            size={28}
+            className="animate-spin mx-auto text-orange-600"
+          />
+          <p className="text-gray-600 mt-3">
+            Verifying admin access...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isAdmin) {
+    return null;
+  }
+
   return (
     <main className="min-h-screen bg-[#f6f6f4]">
 
-      {/* TOP HEADER */}
+      {/* HEADER */}
       <header className="bg-[#171717] text-white">
         <div className="max-w-[1400px] mx-auto px-5 sm:px-8 py-5 flex items-center justify-between gap-4">
-
           <div>
             <p className="text-xl font-bold tracking-tight">
               SHOES<span className="text-orange-500">BAZAR.</span>
@@ -340,7 +439,6 @@ export default function AdminProductsPage() {
           >
             View Website
           </a>
-
         </div>
       </header>
 
@@ -348,7 +446,6 @@ export default function AdminProductsPage() {
 
         {/* PAGE TITLE */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
-
           <div>
             <p className="text-orange-600 text-xs font-bold tracking-[2px]">
               STORE MANAGEMENT
@@ -366,14 +463,16 @@ export default function AdminProductsPage() {
           <button
             onClick={() => {
               resetForm();
-              window.scrollTo({ top: 0, behavior: "smooth" });
+              window.scrollTo({
+                top: 0,
+                behavior: "smooth",
+              });
             }}
             className="flex items-center justify-center gap-2 bg-orange-600 hover:bg-orange-700 text-white px-5 py-3 rounded-lg text-sm font-semibold transition"
           >
             <Plus size={18} />
             Add New Product
           </button>
-
         </div>
 
         {/* DASHBOARD CARDS */}
@@ -382,8 +481,12 @@ export default function AdminProductsPage() {
           <div className="bg-white border border-gray-100 rounded-xl p-5 shadow-sm">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-gray-500">Total Products</p>
-                <h2 className="text-2xl font-bold mt-2">{products.length}</h2>
+                <p className="text-sm text-gray-500">
+                  Total Products
+                </p>
+                <h2 className="text-2xl font-bold mt-2">
+                  {products.length}
+                </h2>
               </div>
               <div className="w-11 h-11 rounded-lg bg-orange-50 text-orange-600 flex items-center justify-center">
                 <Package size={22} />
@@ -396,7 +499,9 @@ export default function AdminProductsPage() {
               <div>
                 <p className="text-sm text-gray-500">Categories</p>
                 <h2 className="text-2xl font-bold mt-2">
-                  {new Set(products.map((p) => p.category)).size}
+                  {new Set(
+                    products.map((product) => product.category)
+                  ).size}
                 </h2>
               </div>
               <div className="w-11 h-11 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
@@ -408,7 +513,9 @@ export default function AdminProductsPage() {
           <div className="bg-white border border-gray-100 rounded-xl p-5 shadow-sm">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-gray-500">Total Product Value</p>
+                <p className="text-sm text-gray-500">
+                  Total Product Value
+                </p>
                 <h2 className="text-xl font-bold mt-2">
                   Rs. {totalValue.toLocaleString("en-IN")}
                 </h2>
@@ -439,7 +546,6 @@ export default function AdminProductsPage() {
         <section className="bg-white border border-gray-100 rounded-xl shadow-sm mb-8">
 
           <div className="px-5 sm:px-7 py-5 border-b border-gray-100 flex items-center justify-between">
-
             <div>
               <h2 className="text-lg font-bold text-[#202020]">
                 {editingId ? "Update Product" : "Add New Product"}
@@ -455,11 +561,12 @@ export default function AdminProductsPage() {
                 EDIT MODE
               </span>
             )}
-
           </div>
 
-          <form onSubmit={handleSubmit} className="p-5 sm:p-7 space-y-5">
-
+          <form
+            onSubmit={handleSubmit}
+            className="p-5 sm:p-7 space-y-5"
+          >
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
 
               <div>
@@ -607,7 +714,6 @@ export default function AdminProductsPage() {
             </div>
 
             <div className="flex flex-wrap gap-3 pt-2">
-
               <button
                 type="submit"
                 disabled={saving}
@@ -638,9 +744,7 @@ export default function AdminProductsPage() {
                   Cancel
                 </button>
               )}
-
             </div>
-
           </form>
         </section>
 
@@ -648,7 +752,6 @@ export default function AdminProductsPage() {
         <section className="bg-white border border-gray-100 rounded-xl shadow-sm">
 
           <div className="p-5 sm:p-7 border-b border-gray-100">
-
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
 
               <div>
@@ -679,14 +782,20 @@ export default function AdminProductsPage() {
 
             {loading ? (
               <div className="py-16 text-center">
-                <RefreshCw size={25} className="animate-spin mx-auto text-orange-600" />
+                <RefreshCw
+                  size={25}
+                  className="animate-spin mx-auto text-orange-600"
+                />
                 <p className="text-sm text-gray-500 mt-3">
                   Loading products...
                 </p>
               </div>
             ) : filteredProducts.length === 0 ? (
               <div className="py-16 text-center">
-                <ShoppingBag size={35} className="mx-auto text-gray-300" />
+                <ShoppingBag
+                  size={35}
+                  className="mx-auto text-gray-300"
+                />
                 <h3 className="font-semibold mt-4">
                   No products found
                 </h3>
@@ -695,16 +804,13 @@ export default function AdminProductsPage() {
                 </p>
               </div>
             ) : (
-
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
 
                 {filteredProducts.map((product) => (
-
                   <article
                     key={product._id}
                     className="group border border-gray-100 rounded-xl overflow-hidden hover:shadow-lg transition duration-300"
                   >
-
                     <div className="relative bg-[#f5f5f5] h-52 overflow-hidden">
 
                       {product.images?.[0] ? (
@@ -722,11 +828,9 @@ export default function AdminProductsPage() {
                       <span className="absolute top-3 left-3 bg-white/95 text-gray-700 text-[10px] font-bold px-3 py-1.5 rounded-full">
                         {product.category}
                       </span>
-
                     </div>
 
                     <div className="p-4">
-
                       <p className="text-xs text-gray-400 font-medium">
                         {product.brand}
                       </p>
@@ -744,7 +848,6 @@ export default function AdminProductsPage() {
                       </p>
 
                       <div className="grid grid-cols-2 gap-2 mt-5">
-
                         <button
                           onClick={() => handleEdit(product)}
                           className="flex items-center justify-center gap-2 bg-gray-100 hover:bg-gray-200 text-gray-800 py-2.5 rounded-lg text-xs font-semibold transition"
@@ -759,28 +862,23 @@ export default function AdminProductsPage() {
                           className="flex items-center justify-center gap-2 bg-red-50 hover:bg-red-100 text-red-600 py-2.5 rounded-lg text-xs font-semibold transition disabled:opacity-50"
                         >
                           {deletingId === product._id ? (
-                            <RefreshCw size={14} className="animate-spin" />
+                            <RefreshCw
+                              size={14}
+                              className="animate-spin"
+                            />
                           ) : (
                             <Trash2 size={14} />
                           )}
                           Delete
                         </button>
-
                       </div>
-
                     </div>
-
                   </article>
-
                 ))}
-
               </div>
-
             )}
-
           </div>
         </section>
-
       </div>
     </main>
   );

@@ -59,15 +59,122 @@ exports.addProduct = async (req, res) => {
 
 
 // GET ALL PRODUCTS
+
+// GET ALL PRODUCTS WITH FILTER, SEARCH AND SORT
 exports.getProducts = async (req, res) => {
     try {
-        const products = await Product.find()
-            .populate('createdBy', 'name email');
+        const {
+            search,
+            category,
+            brand,
+            size,
+            minPrice,
+            maxPrice,
+            sort
+        } = req.query;
 
-        res.status(200).json(products);
+        // Build filter object
+        const filter = {};
+
+        // Search by product name or brand
+        if (search) {
+            filter.$or = [
+                { name: { $regex: search, $options: 'i' } },
+                { brand: { $regex: search, $options: 'i' } }
+            ];
+        }
+
+        // Filter by category
+        if (category) {
+            filter.category = {
+                $regex: `^${category}$`,
+                $options: 'i'
+            };
+        }
+
+        // Filter by brand
+        if (brand) {
+            filter.brand = {
+                $regex: `^${brand}$`,
+                $options: 'i'
+            };
+        }
+
+        // Filter by shoe size
+        if (size) {
+            const shoeSize = Number(size);
+
+            if (!Number.isFinite(shoeSize)) {
+                return res.status(400).json({
+                    message: 'Invalid shoe size'
+                });
+            }
+
+            filter.size = shoeSize;
+        }
+
+        // Filter by minimum and maximum price
+        filter.price = {};
+
+        if (minPrice !== undefined) {
+            filter.price.$gte = Number(minPrice);
+        }
+
+        if (maxPrice !== undefined) {
+            filter.price.$lte = Number(maxPrice);
+        }
+
+        if (
+            (minPrice !== undefined && !Number.isFinite(Number(minPrice))) ||
+            (maxPrice !== undefined && !Number.isFinite(Number(maxPrice)))
+        ) {
+            return res.status(400).json({
+                message: 'Invalid price range'
+            });
+        }
+
+        if (
+            minPrice !== undefined &&
+            maxPrice !== undefined &&
+            Number(minPrice) > Number(maxPrice)
+        ) {
+            return res.status(400).json({
+                message: 'Minimum price cannot exceed maximum price'
+            });
+        }
+
+        // Remove empty price filter
+        if (Object.keys(filter.price).length === 0) {
+            delete filter.price;
+        }
+
+        // Sorting
+        let sortOption = { createdAt: -1 };
+
+        if (sort === 'price-low') {
+            sortOption = { price: 1 };
+        } else if (sort === 'price-high') {
+            sortOption = { price: -1 };
+        } else if (sort === 'newest') {
+            sortOption = { createdAt: -1 };
+        }
+
+        // Get filtered products
+        const products = await Product.find(filter)
+            .populate('createdBy', 'name email')
+            .sort(sortOption);
+
+        res.status(200).json({
+            success: true,
+            totalProducts: products.length,
+            products
+        });
 
     } catch (error) {
+        console.error('Get Products Error:', error);
+
         res.status(500).json({
+            success: false,
             message: error.message
         });
     }

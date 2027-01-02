@@ -1,7 +1,7 @@
-require('dotenv').config();
+require("dotenv").config();
 
-const app = require('./app');
-const connectDB = require('./config/db');
+const app = require("./app");
+const connectDB = require("./config/db");
 
 const PORT = process.env.PORT || 5000;
 
@@ -10,10 +10,11 @@ const startServer = async () => {
         await connectDB();
 
         app.listen(PORT, () => {
-            console.log(`ShoesBazar Server running on port ${PORT}`);
+            console.log(`E-Sifarish Server running on port ${PORT}`);
         });
+
     } catch (error) {
-        console.error('Server Error:', error.message);
+        console.error("Server Error:", error.message);
         process.exit(1);
     }
 };
